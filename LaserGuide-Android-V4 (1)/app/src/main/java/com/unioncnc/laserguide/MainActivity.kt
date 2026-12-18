@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
 
     private var cameraHelper: ICameraHelper? = null
     private var previewSurface: Surface? = null
-    private var isCameraOpened = false
+    private var cameraRunning = false
     private val attachedDevices = ArrayList<UsbDevice>()
     private var currentDevice: UsbDevice? = null
     private var settingsVisible = false
@@ -197,7 +197,7 @@ class MainActivity : AppCompatActivity() {
         chkZoom.setOnCheckedChangeListener { _, checked ->
             settings.enlargeCircle = checked
             applyTextureTransform()
-            overlayView.updateState(lastDet, settings, cameraStatus, !isCameraOpened)
+            overlayView.updateState(lastDet, settings, cameraStatus, !cameraRunning)
         }
         chkWhiteCore.setOnCheckedChangeListener { _, checked -> settings.useWhiteCore = checked }
         chkRoundness.setOnCheckedChangeListener { _, checked -> settings.filterShape = checked }
@@ -241,7 +241,7 @@ class MainActivity : AppCompatActivity() {
             settings.centerY = AppSettings.LOGICAL_H / 2
             buildSliders()
             applyTextureTransform()
-            overlayView.updateState(lastDet, settings, cameraStatus, !isCameraOpened)
+            overlayView.updateState(lastDet, settings, cameraStatus, !cameraRunning)
         }
 
         buildSliders()
@@ -271,7 +271,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                 // Hardware preview is live on GPU! Run fast laser analysis on background thread.
-                if (!isCameraOpened) return
+                if (!cameraRunning) return
                 val now = System.currentTimeMillis()
                 val minInterval = settings.currentRate().minIntervalMs
                 if (now - lastAnalyzeMs < minInterval) return
@@ -361,11 +361,11 @@ class MainActivity : AppCompatActivity() {
         cameraTextureView.setTransform(matrix)
     }
 
-    private fun setStatus(msg: String, showOnOverlay: Boolean = !isCameraOpened) {
+    private fun setStatus(msg: String, showOnOverlay: Boolean = !cameraRunning) {
         cameraStatus = msg
         runOnUiThread {
             overlayView.updateState(lastDet, settings, msg, showOnOverlay)
-            if (!isCameraOpened) {
+            if (!cameraRunning) {
                 txtLiveInfo.text = msg
             }
         }
@@ -517,7 +517,7 @@ class MainActivity : AppCompatActivity() {
     private fun reopenCurrentCamera() {
         val helper = cameraHelper ?: return
         val dev = currentDevice ?: return
-        isCameraOpened = false
+        cameraRunning = false
         setStatus("Switching resolution...", true)
         try {
             helper.closeCamera()
@@ -634,29 +634,29 @@ class MainActivity : AppCompatActivity() {
                         cameraTextureView.surfaceTexture?.setDefaultBufferSize(previewW, previewH)
                         addSurface(surf, false)
                         startPreview()
-                        isCameraOpened = true
+                        cameraRunning = true
 
                         runOnUiThread {
                             applyTextureTransform()
                             setStatus("Live: ${previewW}x${previewH}", false)
                         }
                     } catch (e: Exception) {
-                        isCameraOpened = false
+                        cameraRunning = false
                         setStatus("Start preview failed: ${e.message}", true)
                     }
                 }
 
                 override fun onCameraClose(device: UsbDevice) {
-                    isCameraOpened = false
+                    cameraRunning = false
                     setStatus("Camera closed", true)
                 }
 
                 override fun onDeviceClose(device: UsbDevice) {
-                    isCameraOpened = false
+                    cameraRunning = false
                 }
 
                 override fun onDetach(device: UsbDevice) {
-                    isCameraOpened = false
+                    cameraRunning = false
                     runOnUiThread {
                         attachedDevices.removeAll { it.deviceName == device.deviceName }
                         if (currentDevice?.deviceName == device.deviceName) currentDevice = null
@@ -666,7 +666,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun onCancel(device: UsbDevice) {
-                    isCameraOpened = false
+                    cameraRunning = false
                     setStatus("USB permission denied", true)
                 }
             })
@@ -728,7 +728,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        isCameraOpened = false
+        cameraRunning = false
         try {
             previewSurface?.let { cameraHelper?.removeSurface(it) }
             cameraHelper?.release()
